@@ -445,7 +445,7 @@
 
     const domain = getDomain();
     const { meta, val } = extractCommitMetadata(el, domain);
-    if (Matcher.isSensitiveField(meta)) return;
+    if (Matcher.isSensitiveField(meta) || Matcher.isSearchField(meta)) return;
     if (!val || (meta.type === 'checkbox' && val === 'false')) return;
 
     let isCorrection = false;

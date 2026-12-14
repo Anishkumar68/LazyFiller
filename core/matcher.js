@@ -13,6 +13,29 @@
       .trim();
   }
 
+  function isSearchField(field) {
+    if (!field) return false;
+    const type = normalizeText(field.type);
+    if (type === 'search') return true;
+
+    const role = normalizeText(field.role);
+    if (role === 'searchbox') return true;
+    if (field.isSearchContext) return true;
+
+    const name = normalizeText(field.name);
+    const id = normalizeText(field.id);
+    if (name === 'q' || name === 'query' || name === 'search' || id === 'q' || id === 'search') {
+      return true;
+    }
+
+    const haystack = normalizeText(
+      [field.label, field.name, field.id, field.placeholder, field.ariaLabel].join(' ')
+    );
+    if (!haystack) return false;
+
+    return /(?:^|\b)(?:search|searchbox|keyword|keywords|filter)(?:\b|$)/.test(haystack);
+  }
+
   function isSensitiveField(field) {
     if (!field) return true;
     const type = normalizeText(field.type);
@@ -130,6 +153,16 @@
       };
     }
 
+    if (isSearchField(field)) {
+      return {
+        status: 'skipped',
+        reason: 'search_field',
+        source: null,
+        value: '',
+        confidence: 'none'
+      };
+    }
+
     // 1. Domain mapping memory takes highest precedence (learned per-field)
     if (domainMemory && field.fingerprint && domainMemory[field.fingerprint]) {
       const remembered = domainMemory[field.fingerprint];
@@ -186,6 +219,7 @@
 
   const api = {
     normalizeText,
+    isSearchField,
     isSensitiveField,
     resolveProfileValue,
     matchRule,

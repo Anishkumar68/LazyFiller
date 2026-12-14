@@ -194,6 +194,20 @@ test('Matcher skips sensitive fields, prioritizes memory, and marks unknown as u
   );
   assert.equal(exactNameHit.status, 'matched');
   assert.equal(exactNameHit.profileKey, 'fullName');
+
+  // Search fields must be skipped and never learned
+  assert.equal(Matcher.isSearchField({ type: 'search', name: 'q' }), true);
+  assert.equal(Matcher.isSearchField({ type: 'text', role: 'searchbox' }), true);
+  assert.equal(Matcher.isSearchField({ type: 'text', isSearchContext: true }), true);
+  assert.equal(Matcher.isSearchField({ type: 'text', name: 'q', placeholder: 'Search Google' }), true);
+  assert.equal(Matcher.isSearchField({ type: 'text', placeholder: 'Filter results...' }), true);
+  assert.equal(
+    Matcher.matchField({ type: 'search', placeholder: 'Search...', fingerprint: 'fp_s1' }, profile, {
+      fp_s1: { value: 'old query' }
+    }).status,
+    'skipped'
+  );
+  assert.equal(Matcher.isSearchField({ type: 'text', label: 'Company Name', name: 'company' }), false);
 });
 
 test('Filler & Verifier handle SELECT, checkbox, radio groups, and React _valueTracker', () => {
