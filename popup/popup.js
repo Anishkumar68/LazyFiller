@@ -3,7 +3,7 @@
   'use strict';
 
   const { Constants } = globalThis.LazyFiller;
-  const { MESSAGE_TYPES, DEFAULT_PROFILE, PROFILE_FIELD_LABELS } = Constants;
+  const { MESSAGE_TYPES, DEFAULT_PROFILE, PROFILE_FIELD_LABELS, STORAGE_KEYS } = Constants;
 
   let activeTabId = null;
   let currentDomain = '';
@@ -23,18 +23,20 @@
     statUncertain: document.getElementById('statUncertain'),
     statSkipped: document.getElementById('statSkipped'),
     pageNotice: document.getElementById('pageNotice'),
+    verifyBanner: document.getElementById('verifyBanner'),
     matchedSection: document.getElementById('matchedSection'),
     matchedList: document.getElementById('matchedList'),
     toggleAllBtn: document.getElementById('toggleAllBtn'),
     uncertainSection: document.getElementById('uncertainSection'),
     uncertainList: document.getElementById('uncertainList'),
-    verificationBox: document.getElementById('verificationBox'),
-    verifySummary: document.getElementById('verifySummary'),
-    verifyList: document.getElementById('verifyList'),
     fillBtn: document.getElementById('fillBtn'),
     profileForm: document.getElementById('profileForm'),
     profileFields: document.getElementById('profileFields'),
     profileStatus: document.getElementById('profileStatus'),
+    settingFloatingPrompt: document.getElementById('settingFloatingPrompt'),
+    exportDataBtn: document.getElementById('exportDataBtn'),
+    importDataBtn: document.getElementById('importDataBtn'),
+    importFileInput: document.getElementById('importFileInput'),
     memoryCount: document.getElementById('memoryCount'),
     memorySubtitle: document.getElementById('memorySubtitle'),
     clearDomainBtn: document.getElementById('clearDomainBtn'),
@@ -49,7 +51,6 @@
     try {
       return await chrome.tabs.sendMessage(tabId, message);
     } catch (_) {
-      // Inject content scripts if the tab was open before extension install/reload
       await chrome.scripting.executeScript({
         target: { tabId },
         files: [
@@ -117,7 +118,8 @@
 
     el.matchedList.innerHTML = '';
     el.uncertainList.innerHTML = '';
-    el.verificationBox.classList.add('hidden');
+    el.verifyBanner.classList.add('hidden');
+    el.verifyBanner.classList.remove('has-failures');
 
     if (scannedItems.length === 0) {
       el.pageNotice.textContent = 'No visible form fields detected on this page.';
@@ -136,6 +138,7 @@
     for (const { field, match } of matched) {
       const li = document.createElement('li');
       li.className = 'field-item';
+      li.dataset.fieldKey = field.fieldKey;
 
       const cb = document.createElement('input');
       cb.type = 'checkbox';
@@ -145,15 +148,15 @@
 
       const main = document.createElement('div');
       main.className = 'field-main';
-      main.addEventListener('click', () => {
+
+      const top = document.createElement('div');
+      top.className = 'field-top';
+      top.addEventListener('click', () => {
         ensureContentScriptsAndSend(activeTabId, {
           type: MESSAGE_TYPES.HIGHLIGHT_FIELD,
           fieldKey: field.fieldKey
         });
       });
-
-      const top = document.createElement('div');
-      top.className = 'field-top';
 
       const nameSpan = document.createElement('span');
       nameSpan.className = 'field-name';
@@ -161,15 +164,19 @@
 
       const badge = document.createElement('span');
       badge.className = `badge ${match.source === 'memory' ? 'badge-memory' : 'badge-profile'}`;
+      badge.dataset.role = 'status-badge';
       badge.textContent = match.source === 'memory' ? 'Memory' : 'Profile';
 
       top.append(nameSpan, badge);
 
-      const valDiv = document.createElement('div');
-      valDiv.className = 'field-val';
-      valDiv.textContent = match.value;
+      const valInput = document.createElement('input');
+      valInput.type = 'text';
+      valInput.className = 'field-inline-input';
+      valInput.value = match.value;
+      valInput.dataset.fieldKey = field.fieldKey;
+      valInput.dataset.originalValue = match.value;
 
-      main.append(top, valDiv);
+      main.append(top, valInput);
       li.append(cb, main);
       el.matchedList.appendChild(li);
     }
@@ -195,11 +202,23 @@
       nameSpan.textContent = fieldDisplayName(field);
 
       const badge = document.createElement('span');
-      badge.className = 'badge badge-uncertain';
-      badge.textContent =
-        match.reason === 'empty_profile_value' && match.suggestedProfileKey
-          ? `Set ${PROFILE_FIELD_LABELS[match.suggestedProfileKey] || match.suggestedProfileKey}`
-          : 'Uncertain';
+      if (match.reason === 'empty_profile_value' && match.suggestedProfileKey) {
+        badge.className = 'badge badge-uncertain badge-action';
+        badge.textContent = `Set ${PROFILE_FIELD_LABELS[match.suggestedProfileKey] || match.suggestedProfileKey}`;
+        badge.title = 'Open Profile tab to set this value';
+        badge.addEventListener('click', (e) => {
+          e.stopPropagation();
+          switchTab('profile');
+          const targetInput = document.getElementById(`pf-${match.suggestedProfileKey}`);
+          if (targetInput) {
+            targetInput.focus();
+            targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+      } else {
+        badge.className = 'badge badge-uncertain';
+        badge.textContent = 'Uncertain';
+      }
 
       top.append(nameSpan, badge);
       main.appendChild(top);
@@ -210,54 +229,47 @@
     updateFillButtonCount();
   }
 
-  function getSelectedFieldKeys() {
-    return Array.from(el.matchedList.querySelectorAll('input[type="checkbox"]:checked')).map(
-      (cb) => cb.dataset.fieldKey
-    );
+  function getSelectedFieldPayload() {
+    const fieldKeys = [];
+    const customValues = {};
+    const checkboxes = el.matchedList.querySelectorAll('input[type="checkbox"]:checked');
+
+    checkboxes.forEach((cb) => {
+      const fk = cb.dataset.fieldKey;
+      fieldKeys.push(fk);
+      const valInput = el.matchedList.querySelector(`.field-inline-input[data-field-key="${CSS.escape(fk)}"]`);
+      if (valInput && valInput.value !== valInput.dataset.originalValue) {
+        customValues[fk] = valInput.value;
+      }
+    });
+
+    return { fieldKeys, customValues };
   }
 
   function updateFillButtonCount() {
-    const count = getSelectedFieldKeys().length;
+    const count = el.matchedList.querySelectorAll('input[type="checkbox"]:checked').length;
     el.fillBtn.disabled = count === 0;
     el.fillBtn.textContent = count > 0 ? `Fill ${count} Field${count > 1 ? 's' : ''}` : 'Fill Page';
   }
 
   function renderVerificationReport(data) {
     const { results, summary } = data;
-    el.verificationBox.classList.remove('hidden');
-    el.verifySummary.textContent = `Verified ${summary.success} · Failed ${summary.failed} · Skipped ${summary.skipped}`;
+    el.verifyBanner.classList.remove('hidden');
+    el.verifyBanner.classList.toggle('has-failures', summary.failed > 0);
+    el.verifyBanner.textContent =
+      summary.failed > 0
+        ? `Verified ${summary.success} · Failed ${summary.failed} (page rejected/overwrote value) · Skipped ${summary.skipped}`
+        : `Verified ${summary.success} field${summary.success === 1 ? '' : 's'} successfully · Skipped ${summary.skipped}`;
 
-    el.verifyList.innerHTML = '';
     for (const r of results) {
       if (r.status !== 'success' && r.status !== 'failed') continue;
-      const li = document.createElement('li');
-      li.className = 'field-item';
-
-      const main = document.createElement('div');
-      main.className = 'field-main';
-      const top = document.createElement('div');
-      top.className = 'field-top';
-
-      const name = document.createElement('span');
-      name.className = 'field-name';
-      name.textContent = r.label;
-
-      const badge = document.createElement('span');
-      badge.className = `badge ${r.status === 'success' ? 'badge-ok' : 'badge-fail'}`;
-      badge.textContent = r.status === 'success' ? 'Verified' : 'Failed';
-
-      top.append(name, badge);
-      main.appendChild(top);
-
-      if (r.status === 'failed') {
-        const note = document.createElement('div');
-        note.className = 'field-val';
-        note.textContent = 'Page overwrote or rejected value — needs manual confirmation';
-        main.appendChild(note);
+      const row = el.matchedList.querySelector(`.field-item[data-field-key="${CSS.escape(r.fieldKey)}"]`);
+      if (!row) continue;
+      const badge = row.querySelector('[data-role="status-badge"]');
+      if (badge) {
+        badge.className = `badge ${r.status === 'success' ? 'badge-ok' : 'badge-fail'}`;
+        badge.textContent = r.status === 'success' ? 'Verified' : 'Failed';
       }
-
-      li.appendChild(main);
-      el.verifyList.appendChild(li);
     }
   }
 
@@ -277,6 +289,7 @@
       const resp = await ensureContentScriptsAndSend(activeTabId, { type: MESSAGE_TYPES.SCAN_PAGE });
       if (resp && resp.ok) {
         renderScanResults(resp.data);
+        await loadMemoryView();
       } else {
         throw new Error(resp?.error || 'Scan failed');
       }
@@ -289,8 +302,14 @@
   }
 
   async function loadProfileForm() {
-    const resp = await sendRuntime({ type: MESSAGE_TYPES.GET_PROFILE });
-    const profile = resp?.data || DEFAULT_PROFILE;
+    const [profResp, setResp] = await Promise.all([
+      sendRuntime({ type: MESSAGE_TYPES.GET_PROFILE }),
+      sendRuntime({ type: MESSAGE_TYPES.GET_SETTINGS })
+    ]);
+    const profile = profResp?.data || DEFAULT_PROFILE;
+    const settings = setResp?.data || Constants.DEFAULT_SETTINGS;
+
+    el.settingFloatingPrompt.checked = Boolean(settings.showFloatingPrompt);
 
     el.profileFields.innerHTML = '';
     for (const key of Object.keys(DEFAULT_PROFILE)) {
@@ -410,14 +429,15 @@
   });
 
   el.fillBtn.addEventListener('click', async () => {
-    const fieldKeys = getSelectedFieldKeys();
+    const { fieldKeys, customValues } = getSelectedFieldPayload();
     if (!activeTabId || fieldKeys.length === 0) return;
     el.fillBtn.disabled = true;
     el.fillBtn.textContent = 'Filling…';
     try {
       const resp = await ensureContentScriptsAndSend(activeTabId, {
         type: MESSAGE_TYPES.EXECUTE_FILL,
-        fieldKeys
+        fieldKeys,
+        customValues
       });
       if (resp && resp.ok) {
         renderVerificationReport(resp.data);
@@ -438,6 +458,60 @@
     if (!activeTabId) return;
     await ensureContentScriptsAndSend(activeTabId, { type: MESSAGE_TYPES.DISMISS_LEARNED_FIELDS });
     renderLearnBanner([]);
+  });
+
+  el.settingFloatingPrompt.addEventListener('change', async () => {
+    await sendRuntime({
+      type: MESSAGE_TYPES.SAVE_SETTINGS,
+      settings: { showFloatingPrompt: el.settingFloatingPrompt.checked }
+    });
+  });
+
+  el.exportDataBtn.addEventListener('click', async () => {
+    const [profResp, memResp] = await Promise.all([
+      sendRuntime({ type: MESSAGE_TYPES.GET_PROFILE }),
+      sendRuntime({ type: MESSAGE_TYPES.GET_MEMORY })
+    ]);
+    const payload = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      profile: profResp?.data || {},
+      memory: memResp?.data || {}
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `lazyfiller-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  el.importDataBtn.addEventListener('click', () => el.importFileInput.click());
+
+  el.importFileInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (parsed.profile && typeof parsed.profile === 'object') {
+        await sendRuntime({ type: MESSAGE_TYPES.SAVE_PROFILE, profile: parsed.profile });
+      }
+      if (parsed.memory && typeof parsed.memory === 'object') {
+        await chrome.storage.local.set({ [STORAGE_KEYS.MEMORY]: parsed.memory });
+      }
+      el.profileStatus.textContent = 'Imported ✓';
+      setTimeout(() => {
+        el.profileStatus.textContent = '';
+      }, 2000);
+      await loadProfileForm();
+      await loadMemoryView();
+      await scanCurrentTab();
+    } catch (_) {
+      el.profileStatus.textContent = 'Invalid JSON';
+    } finally {
+      el.importFileInput.value = '';
+    }
   });
 
   el.profileForm.addEventListener('submit', async (e) => {
@@ -463,5 +537,6 @@
   });
 
   // Initial load
-  Promise.all([loadProfileForm(), loadMemoryView(), scanCurrentTab()]);
+  loadProfileForm();
+  scanCurrentTab();
 })();

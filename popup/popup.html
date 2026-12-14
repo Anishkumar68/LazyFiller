@@ -59,6 +59,8 @@
 
         <div id="pageNotice" class="notice hidden"></div>
 
+        <div class="verify-banner hidden" id="verifyBanner"></div>
+
         <div class="field-section" id="matchedSection">
           <div class="section-header">
             <span>Ready to Fill</span>
@@ -74,14 +76,6 @@
           <ul class="field-list" id="uncertainList"></ul>
         </div>
 
-        <div class="verification-box hidden" id="verificationBox">
-          <div class="section-header">
-            <span>Verification Report</span>
-          </div>
-          <div class="verify-summary" id="verifySummary"></div>
-          <ul class="field-list" id="verifyList"></ul>
-        </div>
-
         <footer class="sticky-footer">
           <button class="btn btn-primary btn-full" id="fillBtn" disabled>
             Fill Page
@@ -93,6 +87,17 @@
       <section class="panel" id="panel-profile">
         <form id="profileForm" class="profile-form">
           <div id="profileFields" class="profile-grid"></div>
+          <div class="settings-box">
+            <label class="toggle-row">
+              <input type="checkbox" id="settingFloatingPrompt" />
+              <span>Show in-page "Remember?" prompt</span>
+            </label>
+          </div>
+          <div class="backup-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="exportDataBtn">Export JSON</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="importDataBtn">Import JSON</button>
+            <input type="file" id="importFileInput" accept="application/json" class="hidden" />
+          </div>
           <div class="profile-actions">
             <span class="save-status" id="profileStatus"></span>
             <button type="submit" class="btn btn-primary">Save Profile</button>

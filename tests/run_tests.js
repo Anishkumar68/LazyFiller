@@ -159,6 +159,106 @@ test('Matcher skips sensitive fields, prioritizes memory, and marks unknown as u
   const unknown = Matcher.matchField({ type: 'text', label: 'Favorite Color', fingerprint: 'fp_unk' }, profile, domainMemory);
   assert.equal(unknown.status, 'uncertain');
   assert.equal(unknown.value, '');
+
+  // Regression tests from feedback.md: Company Name must NOT shadow to fullName
+  const profileWithCompany = { ...profile, company: 'Analytical Engines Inc' };
+  const companyHit = Matcher.matchField(
+    { type: 'text', label: 'Company Name', name: 'company_name', fingerprint: 'fp_comp' },
+    profileWithCompany,
+    domainMemory
+  );
+  assert.equal(companyHit.status, 'matched');
+  assert.equal(companyHit.profileKey, 'company');
+  assert.equal(companyHit.value, 'Analytical Engines Inc');
+
+  // Negative keyword guards: Username & IP Address must NOT match fullName/addressLine1
+  const usernameHit = Matcher.matchField(
+    { type: 'text', label: 'Username', name: 'username', fingerprint: 'fp_user' },
+    { ...profile, addressLine1: '10 Downing St' },
+    domainMemory
+  );
+  assert.equal(usernameHit.status, 'uncertain');
+
+  const ipHit = Matcher.matchField(
+    { type: 'text', label: 'IP Address', name: 'ip_address', fingerprint: 'fp_ip' },
+    { ...profile, addressLine1: '10 Downing St' },
+    domainMemory
+  );
+  assert.equal(ipHit.status, 'uncertain');
+
+  // Exact 'Name' still matches fullName
+  const exactNameHit = Matcher.matchField(
+    { type: 'text', label: 'Name', name: 'name', fingerprint: 'fp_exact_name' },
+    profile,
+    domainMemory
+  );
+  assert.equal(exactNameHit.status, 'matched');
+  assert.equal(exactNameHit.profileKey, 'fullName');
+});
+
+test('Filler & Verifier handle SELECT, checkbox, radio groups, and React _valueTracker', () => {
+  class FakeEvent {
+    constructor(type, init) {
+      this.type = type;
+      this.bubbles = Boolean(init?.bubbles);
+    }
+  }
+
+  // SELECT option matching by text
+  const selectEl = {
+    tagName: 'SELECT',
+    value: '',
+    options: [
+      { value: '', textContent: 'Choose...' },
+      { value: 'US', textContent: 'United States' },
+      { value: 'CA', textContent: 'Canada' }
+    ],
+    dispatchEvent() {}
+  };
+  const selRes = Filler.setNativeValue(selectEl, 'United States', { EventCtor: FakeEvent });
+  assert.equal(selRes.applied, true);
+  assert.equal(selRes.expectedValue, 'US');
+  assert.equal(Verifier.verifyField(selectEl, 'US').ok, true);
+
+  // Checkbox
+  const cbEl = {
+    tagName: 'INPUT',
+    type: 'checkbox',
+    checked: false,
+    dispatchEvent() {}
+  };
+  const cbRes = Filler.setNativeValue(cbEl, 'true', { EventCtor: FakeEvent });
+  assert.equal(cbRes.applied, true);
+  assert.equal(cbEl.checked, true);
+  assert.equal(Verifier.verifyField(cbEl, 'true').ok, true);
+
+  // Radio group
+  const radios = [
+    { tagName: 'INPUT', type: 'radio', name: 'exp', value: 'junior', checked: false, dispatchEvent() {} },
+    { tagName: 'INPUT', type: 'radio', name: 'exp', value: 'senior', checked: false, dispatchEvent() {} }
+  ];
+  const radRes = Filler.setNativeValue(radios, 'senior', { EventCtor: FakeEvent });
+  assert.equal(radRes.applied, true);
+  assert.equal(radRes.expectedValue, 'senior');
+  assert.equal(radios[1].checked, true);
+  assert.equal(Verifier.verifyField(radios, 'senior').ok, true);
+
+  // React _valueTracker reset
+  let trackedVal = 'old';
+  const reactEl = {
+    tagName: 'INPUT',
+    type: 'text',
+    value: 'old',
+    _valueTracker: {
+      setValue(v) {
+        trackedVal = v;
+      }
+    },
+    dispatchEvent() {}
+  };
+  Filler.setNativeValue(reactEl, 'new', { EventCtor: FakeEvent });
+  assert.equal(trackedVal, 'old');
+  assert.equal(reactEl.value, 'new');
 });
 
 test('Filler dispatches events and Verifier detects success vs framework overwrite', async () => {

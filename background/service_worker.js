@@ -39,6 +39,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === MESSAGE_TYPES.GET_SETTINGS) {
+    chrome.storage.local
+      .get(Constants.STORAGE_KEYS.SETTINGS)
+      .then((data) => {
+        const settings = {
+          ...Constants.DEFAULT_SETTINGS,
+          ...(data[Constants.STORAGE_KEYS.SETTINGS] || {})
+        };
+        sendResponse({ ok: true, data: settings });
+      })
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === MESSAGE_TYPES.SAVE_SETTINGS) {
+    const next = { ...Constants.DEFAULT_SETTINGS, ...(message.settings || {}) };
+    chrome.storage.local
+      .set({ [Constants.STORAGE_KEYS.SETTINGS]: next })
+      .then(() => sendResponse({ ok: true, data: next }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
   if (message.type === MESSAGE_TYPES.GET_MEMORY) {
     Memory.getAllMemory()
       .then((memory) => sendResponse({ ok: true, data: memory }))
