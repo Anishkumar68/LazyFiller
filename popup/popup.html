@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LazyFiller</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="LazyFiller" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">LazyFiller</h1>
+          <span class="domain-pill" id="domainPill">scanning…</span>
+        </div>
+      </div>
+      <button class="icon-btn" id="rescanBtn" title="Rescan page">↻</button>
+    </header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="fill" role="tab" aria-selected="true">Fill</button>
+      <button class="tab" data-tab="profile" role="tab" aria-selected="false">Profile</button>
+      <button class="tab" data-tab="memory" role="tab" aria-selected="false">
+        Memory <span class="tab-count" id="memoryCount">0</span>
+      </button>
+    </nav>
+
+    <main class="content">
+      <!-- FILL TAB -->
+      <section class="panel active" id="panel-fill">
+        <div class="learn-banner hidden" id="learnBanner">
+          <div class="learn-header">
+            <span class="learn-title">Remember new field values?</span>
+            <span class="learn-badge" id="learnCount">0</span>
+          </div>
+          <ul class="learn-list" id="learnList"></ul>
+          <div class="learn-actions">
+            <button class="btn btn-ghost btn-sm" id="dismissLearnBtn">Ignore</button>
+            <button class="btn btn-primary btn-sm" id="saveLearnBtn">Remember All</button>
+          </div>
+        </div>
+
+        <div class="stats-row" id="statsRow">
+          <div class="stat stat-matched">
+            <span class="stat-val" id="statMatched">0</span>
+            <span class="stat-lbl">Matched</span>
+          </div>
+          <div class="stat stat-uncertain">
+            <span class="stat-val" id="statUncertain">0</span>
+            <span class="stat-lbl">Uncertain</span>
+          </div>
+          <div class="stat stat-skipped">
+            <span class="stat-val" id="statSkipped">0</span>
+            <span class="stat-lbl">Protected</span>
+          </div>
+        </div>
+
+        <div id="pageNotice" class="notice hidden"></div>
+
+        <div class="field-section" id="matchedSection">
+          <div class="section-header">
+            <span>Ready to Fill</span>
+            <button class="link-btn" id="toggleAllBtn">Deselect all</button>
+          </div>
+          <ul class="field-list" id="matchedList"></ul>
+        </div>
+
+        <div class="field-section hidden" id="uncertainSection">
+          <div class="section-header">
+            <span>Uncertain (Not Fabricated)</span>
+          </div>
+          <ul class="field-list" id="uncertainList"></ul>
+        </div>
+
+        <div class="verification-box hidden" id="verificationBox">
+          <div class="section-header">
+            <span>Verification Report</span>
+          </div>
+          <div class="verify-summary" id="verifySummary"></div>
+          <ul class="field-list" id="verifyList"></ul>
+        </div>
+
+        <footer class="sticky-footer">
+          <button class="btn btn-primary btn-full" id="fillBtn" disabled>
+            Fill Page
+          </button>
+        </footer>
+      </section>
+
+      <!-- PROFILE TAB -->
+      <section class="panel" id="panel-profile">
+        <form id="profileForm" class="profile-form">
+          <div id="profileFields" class="profile-grid"></div>
+          <div class="profile-actions">
+            <span class="save-status" id="profileStatus"></span>
+            <button type="submit" class="btn btn-primary">Save Profile</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- MEMORY TAB -->
+      <section class="panel" id="panel-memory">
+        <div class="memory-toolbar">
+          <span class="memory-subtitle" id="memorySubtitle">Saved field fingerprints</span>
+          <button class="btn btn-danger-ghost btn-sm hidden" id="clearDomainBtn">Clear Domain</button>
+        </div>
+        <div id="memoryContainer" class="memory-container"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../shared/constants.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
